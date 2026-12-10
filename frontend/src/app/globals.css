@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #090a08;
+  --ink-2: #111310;
+  --ink-3: #181b16;
+  --line: rgba(222, 226, 196, 0.12);
+  --line-strong: rgba(222, 226, 196, 0.28);
+  --sage: #b9c79a;
+  --chartreuse: #d8e27f;
+  --beige: #e6dcc6;
+  --mist: #9ba291;
+  --dust: #6b7065;
+  --risk-red: #d9806e;
+  --risk-amber: #e3bb6a;
+  --risk-green: #a9c95a;
+  --risk-none: #5c6058;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-sage: var(--sage);
+  --color-chartreuse: var(--chartreuse);
+  --color-beige: var(--beige);
+  --color-mist: var(--mist);
+  --color-dust: var(--dust);
+  --color-risk-red: var(--risk-red);
+  --color-risk-amber: var(--risk-amber);
+  --color-risk-green: var(--risk-green);
+  --color-risk-none: var(--risk-none);
+  --font-display: var(--font-cormorant);
+  --font-sans: var(--font-jost);
+}
+
+html, body { height: 100%; }
+
+body {
+  background: var(--ink);
+  color: var(--beige);
+  font-family: var(--font-jost), system-ui, sans-serif;
+  font-feature-settings: "tnum" 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display { font-family: var(--font-cormorant), Georgia, serif; }
+
+.eyebrow {
+  font-size: 0.68rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--mist);
+}
+
+.hairline { border-color: var(--line); }
+
+.panel {
+  background: color-mix(in srgb, var(--ink-2) 86%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--line);
+}
+
+.btn {
+  @apply inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs tracking-[0.14em] uppercase transition;
+  border-color: var(--line-strong);
+  color: var(--beige);
+}
+.btn:hover { border-color: var(--chartreuse); color: var(--chartreuse); }
+.btn-solid { background: var(--chartreuse); color: var(--ink); border-color: var(--chartreuse); }
+.btn-solid:hover { background: var(--sage); border-color: var(--sage); color: var(--ink); }
+.btn[disabled] { opacity: 0.4; pointer-events: none; }
+
+.input {
+  @apply w-full rounded-md px-3 py-2 text-sm outline-none transition;
+  background: var(--ink-3);
+  border: 1px solid var(--line);
+  color: var(--beige);
+}
+.input:focus { border-color: var(--sage); }
+.input::placeholder { color: var(--dust); }
+
+.dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; flex: none; }
+.dot-red { background: var(--risk-red); box-shadow: 0 0 10px color-mix(in srgb, var(--risk-red) 70%, transparent); }
+.dot-amber { background: var(--risk-amber); box-shadow: 0 0 10px color-mix(in srgb, var(--risk-amber) 60%, transparent); }
+.dot-green { background: var(--risk-green); box-shadow: 0 0 10px color-mix(in srgb, var(--risk-green) 60%, transparent); }
+.dot-none { background: var(--risk-none); }
+
+.text-risk-red { color: var(--risk-red); }
+.text-risk-amber { color: var(--risk-amber); }
+.text-risk-green { color: var(--risk-green); }
+.text-risk-none { color: var(--risk-none); }
+
+.scroll-thin::-webkit-scrollbar { width: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
+
+/* MapLibre chrome */
+.maplibregl-ctrl-group { background: var(--ink-2) !important; border: 1px solid var(--line) !important; box-shadow: none !important; }
+.maplibregl-ctrl-group button { filter: invert(0.85) sepia(0.2); }
+.maplibregl-ctrl-attrib { background: rgba(9,10,8,0.6) !important; color: var(--dust) !important; font-size: 10px !important; }
+.maplibregl-ctrl-attrib a { color: var(--mist) !important; }
+.maplibregl-popup-content { background: var(--ink-2); color: var(--beige); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+.maplibregl-popup-tip { border-top-color: var(--ink-2) !important; }
+
+.pin {
+  width: 14px; height: 14px; border-radius: 999px; border: 2px solid var(--ink);
+  box-shadow: 0 0 0 2px var(--chartreuse), 0 0 18px color-mix(in srgb, var(--chartreuse) 50%, transparent);
+  background: var(--chartreuse);
+}
+.pin-saved { background: var(--sage); box-shadow: 0 0 0 2px var(--sage); }
+.pin-red { background: var(--risk-red); box-shadow: 0 0 0 2px var(--risk-red); }
+.pin-amber { background: var(--risk-amber); box-shadow: 0 0 0 2px var(--risk-amber); }
+.pin-green { background: var(--risk-green); box-shadow: 0 0 0 2px var(--risk-green); }
+
+@keyframes breathe { 0%,100% { opacity: .45 } 50% { opacity: 1 } }
+.breathe { animation: breathe 1.8s ease-in-out infinite; }
+
+/* Map labels */
+.map-label { pointer-events: none; white-space: nowrap; font-family: var(--font-jost), system-ui, sans-serif; text-shadow: 0 0 6px #000, 0 0 2px #000; transition: opacity .25s; }
+.map-label-place { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--beige); display: flex; align-items: center; gap: 5px; }
+.map-label-place.kind-town { font-size: 12px; color: #f1ead9; }
+.map-label-place.kind-landmark { font-style: italic; text-transform: none; letter-spacing: 0.04em; color: var(--mist); }
+.map-label-dot { width: 5px; height: 5px; border-radius: 999px; background: var(--beige); opacity: .9; box-shadow: 0 0 4px #000; }
+/* MapLibre writes inline opacity on markers, so visibility is controlled with display instead */
+.map-label-place.tier-2 { display: none; }
+.zoomed-in .map-label-place.tier-2 { display: flex; }
+.zoomed-far .map-label-place.tier-1.kind-landmark { display: none; }
+.map-label-place.osm-village, .map-label-place.osm-town { display: none; }
+.zoomed-in .map-label-place.osm-village, .zoomed-in .map-label-place.osm-town { display: flex; }
+.map-label-place.osm-hamlet { display: none; font-size: 10px; color: var(--mist); }
+.zoomed-close .map-label-place.osm-hamlet { display: flex; }
+.hide-places .map-label-place { display: none !important; }
+.map-label-protected { font-family: var(--font-cormorant), Georgia, serif; font-style: italic; font-size: 15px; color: var(--risk-green); letter-spacing: 0.03em; text-align: center; white-space: normal; max-width: 160px; line-height: 1.1; }
+.map-label-protected.map-label-minor { display: none; font-size: 13px; }
+.zoomed-in .map-label-protected.map-label-minor { display: block; }
+.hide-protected-labels .map-label-protected { display: none !important; }

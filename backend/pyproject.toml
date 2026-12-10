@@ -1,0 +1,19 @@
+[project]
+name = "osa-scout-backend"
+version = "0.1.0"
+description = "Osa Scout: land-risk intelligence API for the Osa Peninsula / Golfito"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "rasterio>=1.4",
+  "shapely>=2.0",
+  "pyproj>=3.6",
+  "numpy>=1.26",
+  "osmium>=4.0",
+  "httpx>=0.27",
+  "pydantic>=2.7",
+]
+
+[tool.uv]
+package = false

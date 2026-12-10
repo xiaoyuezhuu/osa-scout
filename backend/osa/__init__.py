@@ -1,0 +1,1 @@
+"""Osa Scout backend package."""
