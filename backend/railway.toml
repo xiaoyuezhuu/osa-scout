@@ -3,6 +3,8 @@ builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile"
 
 [deploy]
+# Pins the entrypoint so a Start Command typed in the dashboard cannot bypass it (config file wins).
+startCommand = "./entrypoint.sh"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 900
 restartPolicyType = "ON_FAILURE"
