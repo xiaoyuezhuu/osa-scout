@@ -18,6 +18,17 @@ export default function ParcelView({ id }: { id: string }) {
   const [edit, setEdit] = useState<{ name: string; price_usd: string; area_m2: string; listing_url: string; notes: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [basemap, setBasemap] = useState<Basemap>("satellite");
+  const [copied, setCopied] = useState(false);
+  const share = async () => {
+    if (!p) return;
+    const url = `${window.location.origin}/parcels/${p.id}`;
+    const nav = navigator as Navigator & { share?: (d: { title: string; url: string }) => Promise<void> };
+    try {
+      const touch = window.matchMedia("(pointer: coarse)").matches;
+      if (touch && nav.share) await nav.share({ title: `${p.name} · Osa Scout`, url }); else await navigator.clipboard.writeText(url);
+      setCopied(true); setTimeout(() => setCopied(false), 2000);
+    } catch { /* dismissed */ }
+  };
 
   useEffect(() => { api.parcel(id).then(setP).catch((e) => setErr(String(e))); }, [id]);
 
@@ -39,13 +50,13 @@ export default function ParcelView({ id }: { id: string }) {
   const r = p.risk;
 
   return (
-    <div className="flex-1 min-h-0 flex">
-      <section className="w-[46%] min-w-[380px] relative border-r hairline">
+    <div className="flex-1 min-h-0 flex flex-col md:flex-row">
+      <section className="relative h-[40vh] shrink-0 md:h-auto md:w-[46%] md:min-w-[380px] border-b md:border-b-0 md:border-r hairline">
         <OsaMap parcels={[p]} pin={null} vertices={[]} drawMode={false} basemap={basemap} hillshade layers={{ ...DEFAULT_LAYERS, cne_flood_tr50: true, cne_landslides: true, cne_faults: true }} focus={{ lat: p.lat, lon: p.lon, zoom: 14.5 }} onClick={() => {}} showPlaces={false} />
         <Link href="/" className="absolute top-4 left-4 btn panel">← Map</Link>
       </section>
       <section className="flex-1 overflow-y-auto scroll-thin">
-        <div className="max-w-2xl px-8 py-8">
+        <div className="max-w-2xl px-4 md:px-8 py-6 md:py-8">
           <p className="eyebrow">{r?.place?.display_name ?? fmt.coord(p.lat, p.lon)}</p>
           {edit ? (
             <div className="mt-3 space-y-2">
@@ -60,7 +71,7 @@ export default function ParcelView({ id }: { id: string }) {
             </div>
           ) : (
             <>
-              <h1 className="font-display text-5xl font-light leading-tight text-beige mt-2">{p.name}</h1>
+              <h1 className="font-display text-3xl md:text-5xl font-light leading-tight text-beige mt-2">{p.name}</h1>
               <p className="mt-3 text-[13px] text-mist">
                 {fmt.usd(p.price_usd)} · {fmt.ha(p.area_m2)} · {fmt.perM2(p.price_usd, p.area_m2)}
                 {p.listing_url && <> · <a href={p.listing_url} target="_blank" rel="noreferrer" className="text-chartreuse hover:underline">listing ↗</a></>}
@@ -72,10 +83,14 @@ export default function ParcelView({ id }: { id: string }) {
           <div className="mt-5 flex flex-wrap items-center gap-2">
             {STATUSES.map((s) => <button key={s} onClick={() => setStatus(s)} className={`btn !py-1 ${p.status === s ? "btn-solid" : ""}`}>{s}</button>)}
             <span className="flex-1" />
+            {!edit && <button className="btn" onClick={share}>{copied ? "Link copied" : "Share"}</button>}
             {!edit && <button className="btn" onClick={startEdit}>Edit</button>}
             <button className="btn" onClick={reassess} disabled={busy}>{busy ? "…" : "Re-assess"}</button>
             <button className="btn !border-risk-red/40 !text-risk-red" onClick={remove}>Remove</button>
           </div>
+          {p.rating && (
+            <p className="mt-3 text-[12.5px] text-mist"><span className="font-display text-2xl text-beige mr-2">{p.rating.overall ?? "–"}<span className="text-sm text-dust">/10</span></span> land {p.rating.land ?? "–"} · value {p.rating.value ?? "–"} · listing {p.rating.listing} <Link href="/compare" className="text-chartreuse hover:underline ml-2">compare</Link></p>
+          )}
           <p className="mt-2 text-[11px] text-dust">Assessed {p.risk_at?.replace("T", " ") ?? "never"} · {fmt.coord(p.lat, p.lon)}{r?.polygon?.area_ha ? ` · outline ${r.polygon.area_ha} ha, ${r.polygon.elevation_min_m}–${r.polygon.elevation_max_m} m` : ""}</p>
 
 

@@ -445,8 +445,14 @@ def named_zone_flags(place: dict | None) -> list[dict[str, str]]:
     # Match only settlement-level names. Canton/district names (e.g. the whole canton of Puerto Jiménez)
     # would flag every parcel in the canton, which is not what the CNE lists mean.
     names = list(place.get("local_names") or [place.get("locality")])
+    canton = _strip(f"{place.get('district') or ''} {place.get('canton') or ''}")
     out, seen = [], set()
     for cat, zones in C.CNE_NAMED_ZONES.items():
+        # The CNE lists are per canton; a Pavón in Golfito is not the Pavón on the Osa list.
+        if cat.startswith("osa_") and ("golfito" in canton or "jimenez" in canton):
+            continue
+        if cat.startswith("golfito_") and ("osa" in canton.split() or canton.strip() == "osa"):
+            continue
         for zname in zones:
             for n in names:
                 if n and _strip(zname) in _strip(n) and (zname, cat) not in seen:
@@ -485,6 +491,21 @@ def composite(cats: dict[str, dict]) -> dict[str, Any]:
     return {"level": lvl, "score": score, "red": reds, "amber": ambers,
             "coverage": f"{int(maxpts/2)} of {sum(WEIGHTS.values())} weighted categories had data",
             "informational": [k for k, w in WEIGHTS.items() if w == 0]}
+
+
+PARCEL_SCALE = ("elevation", "slope", "flood", "landslide", "soil", "coast", "protected", "forest")
+
+
+def locality_scale(report: dict[str, Any], place_name: str | None, radius_m: float | None) -> dict[str, Any]:
+    """A listing placed at its village, not its parcel: keep only what is honest at that scale."""
+    for k in PARCEL_SCALE:
+        if k in report["categories"]:
+            report["categories"][k] = _cat(NONE, "Needs the exact location", [], scale="locality")
+    report["categories"]["access"]["headline"] = f"Access to {place_name or 'the village'}: " + report["categories"]["access"]["headline"].lower()
+    report["overall"] = composite(report["categories"])
+    report["scale"] = {"grade": "locality", "place": place_name, "radius_m": radius_m,
+                       "note": "Position is the settlement named in the listing, not the parcel. Seismic setting, road access, CNE named zones and climate are read at village scale; slope, flood, soil, coast and protected-area checks wait for the exact location."}
+    return report
 
 
 def assess(lat: float, lon: float, polygon: dict | None = None, include_climate: bool = False, quick: bool = False) -> dict[str, Any]:

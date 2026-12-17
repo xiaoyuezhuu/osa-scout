@@ -43,6 +43,10 @@ interface Props {
   onClick: (ll: LatLon, ctx: ClickContext) => void;
   showPlaces?: boolean;
   onParcelClick?: (p: Parcel) => void;
+  onListingClick?: (id: number) => void;
+  showListings?: boolean;
+  listingsVersion?: number;
+  localityCircle?: { lat: number; lon: number; radius_m: number } | null;
   className?: string;
 }
 
@@ -89,7 +93,7 @@ function buildStyle(): maplibregl.StyleSpecification {
   };
 }
 
-export default function OsaMap({ parcels, pin, vertices, drawMode, basemap, hillshade, layers, focus, onClick, onParcelClick, showPlaces = true, className = "" }: Props) {
+export default function OsaMap({ parcels, pin, vertices, drawMode, basemap, hillshade, layers, focus, onClick, onParcelClick, onListingClick, showPlaces = true, showListings = true, listingsVersion = 0, localityCircle = null, className = "" }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const ready = useRef(false);
@@ -101,7 +105,10 @@ export default function OsaMap({ parcels, pin, vertices, drawMode, basemap, hill
   const parcelClickRef = useRef(onParcelClick);
   const drawRef = useRef(drawMode);
   const showPlacesRef = useRef(showPlaces);
-  useEffect(() => { clickRef.current = onClick; parcelClickRef.current = onParcelClick; drawRef.current = drawMode; showPlacesRef.current = showPlaces; }, [onClick, onParcelClick, drawMode, showPlaces]);
+  const listingClickRef = useRef(onListingClick);
+  const showListingsRef = useRef(showListings);
+  useEffect(() => { showListingsRef.current = showListings; }, [showListings]);
+  useEffect(() => { clickRef.current = onClick; parcelClickRef.current = onParcelClick; listingClickRef.current = onListingClick; drawRef.current = drawMode; showPlacesRef.current = showPlaces; }, [onClick, onParcelClick, onListingClick, drawMode, showPlaces]);
 
   // init
   useEffect(() => {
@@ -109,7 +116,8 @@ export default function OsaMap({ parcels, pin, vertices, drawMode, basemap, hill
     // MapLibre v6 ships its worker as a separate ES module; serve a copy from /public so Turbopack does not rewrite its URL.
     maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
     const m = new maplibregl.Map({ container: el.current, style: buildStyle(), center: CENTER, zoom: 10.1, minZoom: 7, maxZoom: 18, attributionControl: { compact: true } });
-    m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+    const narrow = typeof window !== "undefined" && window.innerWidth < 768;
+    m.addControl(new maplibregl.NavigationControl({ visualizePitch: !narrow, showCompass: !narrow }), narrow ? "bottom-right" : "top-right");
     m.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
     m.on("load", () => {
       // diagonal hatch for protected land
@@ -146,12 +154,62 @@ export default function OsaMap({ parcels, pin, vertices, drawMode, basemap, hill
       m.addSource("parcels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({ id: "parcels-fill", type: "fill", source: "parcels", paint: { "fill-color": "#b9c79a", "fill-opacity": 0.15 } });
       m.addLayer({ id: "parcels-line", type: "line", source: "parcels", paint: { "line-color": "#d8e27f", "line-width": 1.5 } });
+      // scraped listings: chartreuse = parcel position, sage = located by you, amber ring = placed at a village
+      m.addSource("listings", { type: "geojson", data: "/api/listings/geojson" });
+      m.addLayer({ id: "listings-circle", type: "circle", source: "listings", paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 3, 14, 7],
+        "circle-color": ["match", ["get", "grade"], "parcel", "#d8e27f", "manual", "#b9c79a", "#e3bb6a"],
+        "circle-opacity": ["match", ["get", "grade"], "locality", 0.25, 0.9],
+        "circle-stroke-color": ["match", ["get", "grade"], "locality", "#e3bb6a", "#090a08"], "circle-stroke-width": 1.2 } });
+      m.on("click", "listings-circle", (e) => {
+        const f = e.features?.[0]; if (!f) return;
+        e.originalEvent.stopPropagation(); (e.originalEvent as MouseEvent & { _osaHandled?: boolean })._osaHandled = true;
+        listingClickRef.current?.(Number((f.properties as { id: number }).id));
+      });
+      // hover card, booking.com style: photo, price, size, place. It stays while the pointer is on the dot or on the
+      // card itself, closes shortly after leaving both, and the whole card is clickable.
+      const hover = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, maxWidth: "260px", className: "osa-hover" });
+      let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+      let hoverId: number | null = null;
+      const cancelClose = () => { if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; } };
+      const scheduleClose = () => { cancelClose(); hoverTimer = setTimeout(() => { hover.remove(); hoverId = null; }, 450); };
+      const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] as string));
+      const usd = (v: unknown) => (typeof v === "number" ? "$" + Math.round(v).toLocaleString() : "price on request");
+      m.on("mousemove", "listings-circle", (e) => {
+        m.getCanvas().style.cursor = "pointer";
+        cancelClose();
+        const f = e.features?.[0]; if (!f || f.geometry.type !== "Point") return;
+        const pr = f.properties as Record<string, unknown>;
+        const id = Number(pr.id);
+        if (id === hoverId && hover.isOpen()) return;
+        hoverId = id;
+        const ha = typeof pr.area_m2 === "number" ? (pr.area_m2 / 10000).toFixed(2) + " ha" : "size not stated";
+        const ppm = typeof pr.price_per_m2 === "number" ? ` · $${Number(pr.price_per_m2).toFixed(1)}/m²` : "";
+        const grade = pr.grade === "locality" ? "placed at the village" : pr.grade === "manual" ? "located by you" : "located by the listing";
+        const img = pr.image ? `<img src="${esc(pr.image)}" alt="" onerror="this.style.display='none'" />` : "";
+        hover.setLngLat(f.geometry.coordinates as [number, number]).setHTML(
+          `<div class="osa-hover-card"><div class="osa-hover-img" style="background-image:url(/osa-default.jpg)">${img}${pr.is_new ? '<span class="osa-hover-new">new</span>' : ""}</div>` +
+          `<div class="osa-hover-body"><p class="osa-hover-eyebrow">${esc(pr.area ?? "")}${pr.place ? " · " + esc(pr.place) : ""}</p>` +
+          `<p class="osa-hover-title">${esc(pr.title)}</p><p class="osa-hover-meta">${usd(pr.price_usd)} · ${ha}${ppm}</p>` +
+          `<p class="osa-hover-foot">${esc(pr.kind === "land+building" ? "land + building" : pr.kind)}${pr.tenure && pr.tenure !== "unknown" ? " · " + esc(pr.tenure) : ""} · ${grade}</p></div></div>`).addTo(m);
+        const el = hover.getElement();
+        if (el) {
+          el.onmouseenter = cancelClose;
+          el.onmouseleave = scheduleClose;
+          el.onclick = (ev) => { ev.stopPropagation(); const target = hoverId; hover.remove(); hoverId = null; if (target != null) listingClickRef.current?.(target); };
+        }
+      });
+      m.on("mouseleave", "listings-circle", () => { m.getCanvas().style.cursor = ""; scheduleClose(); });
+      m.addSource("locality", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({ id: "locality-fill", type: "fill", source: "locality", paint: { "fill-color": "#e3bb6a", "fill-opacity": 0.12 } });
+      m.addLayer({ id: "locality-line", type: "line", source: "locality", paint: { "line-color": "#e3bb6a", "line-width": 1.5, "line-dasharray": [2, 2] } });
       m.addSource("draw", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({ id: "draw-fill", type: "fill", source: "draw", filter: ["==", "$type", "Polygon"], paint: { "fill-color": "#d8e27f", "fill-opacity": 0.12 } });
       m.addLayer({ id: "draw-line", type: "line", source: "draw", filter: ["==", "$type", "LineString"], paint: { "line-color": "#d8e27f", "line-width": 1.5, "line-dasharray": [2, 1.5] } });
       m.addLayer({ id: "draw-pts", type: "circle", source: "draw", filter: ["==", "$type", "Point"], paint: { "circle-radius": 4, "circle-color": "#090a08", "circle-stroke-color": "#d8e27f", "circle-stroke-width": 2 } });
       ready.current = true;
       for (const id of ["roads-casing", "roads-line"]) m.setLayoutProperty(id, "visibility", showPlacesRef.current ? "visible" : "none");
+      m.setLayoutProperty("listings-circle", "visibility", showListingsRef.current ? "visible" : "none");
       // OSM settlement labels (villages always when zoomed in, hamlets from zoom 13)
       fetch("/api/layers/osm_places").then((r) => r.json()).then((fc: GeoJSON.FeatureCollection) => {
         const curated = new Set(PLACES.map((pl) => pl.name.split(" · ")[0].toLowerCase()));
@@ -187,6 +245,7 @@ export default function OsaMap({ parcels, pin, vertices, drawMode, basemap, hill
       syncDraw(m, vertices);
     });
     m.on("click", (e: maplibregl.MapMouseEvent) => {
+      if ((e.originalEvent as MouseEvent & { _osaHandled?: boolean })._osaHandled) return;
       let protectedNames: string[] = [];
       try {
         if (m.getLayer("osm_protected_areas-fill")) {
@@ -218,6 +277,23 @@ export default function OsaMap({ parcels, pin, vertices, drawMode, basemap, hill
   }, [showPlaces]);
   useEffect(() => { el.current?.classList.toggle("hide-protected-labels", !layers.osm_protected_areas); }, [layers]);
   useEffect(() => { if (map.current && ready.current) syncDraw(map.current, vertices); }, [vertices]);
+  useEffect(() => {
+    const m = map.current; if (!m || !ready.current) return;
+    if (m.getLayer("listings-circle")) m.setLayoutProperty("listings-circle", "visibility", showListings ? "visible" : "none");
+  }, [showListings]);
+  useEffect(() => {
+    const m = map.current; if (!m || !ready.current || !listingsVersion) return;
+    (m.getSource("listings") as maplibregl.GeoJSONSource | undefined)?.setData(`/api/listings/geojson?v=${listingsVersion}`);
+  }, [listingsVersion]);
+  useEffect(() => {
+    const m = map.current; if (!m || !ready.current) return;
+    const src = m.getSource("locality") as maplibregl.GeoJSONSource | undefined; if (!src) return;
+    if (!localityCircle) { src.setData({ type: "FeatureCollection", features: [] }); return; }
+    const { lat, lon, radius_m } = localityCircle;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 64; i++) { const a = (i / 64) * 2 * Math.PI; pts.push([lon + (radius_m * Math.cos(a)) / (111320 * Math.cos((lat * Math.PI) / 180)), lat + (radius_m * Math.sin(a)) / 111320]); }
+    src.setData({ type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [pts] } }] });
+  }, [localityCircle]);
 
   useEffect(() => {
     const m = map.current;

@@ -27,13 +27,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${cormorant.variable} ${jost.variable} h-full antialiased`}>
       <body className="h-full flex flex-col overflow-hidden">
-        <header className="flex items-center justify-between px-6 h-14 border-b hairline shrink-0">
-          <Link href="/" className="flex items-baseline gap-3">
-            <span className="font-display text-2xl tracking-wide text-beige">Osa <em className="text-chartreuse not-italic font-light">Scout</em></span>
+        <header className="flex items-center justify-between gap-4 px-4 md:px-6 h-14 border-b hairline shrink-0">
+          <Link href="/" className="flex items-baseline gap-3 shrink-0">
+            <span className="font-display text-xl md:text-2xl tracking-wide text-beige whitespace-nowrap">Osa <em className="text-chartreuse not-italic font-light">Scout</em></span>
             <span className="eyebrow hidden sm:inline">Península de Osa · Golfito</span>
           </Link>
-          <nav className="flex items-center gap-6 text-xs tracking-[0.18em] uppercase text-mist">
+          <nav className="flex items-center gap-4 md:gap-6 text-[11px] md:text-xs tracking-[0.14em] md:tracking-[0.18em] uppercase text-mist overflow-x-auto whitespace-nowrap scroll-thin">
             <Link href="/" className="hover:text-chartreuse transition">Map</Link>
+            <Link href="/listings" className="hover:text-chartreuse transition">Listings</Link>
+            <Link href="/feed" className="hover:text-chartreuse transition">Feed</Link>
             <Link href="/parcels" className="hover:text-chartreuse transition">Collection</Link>
             <Link href="/compare" className="hover:text-chartreuse transition">Compare</Link>
             <Link href="/resources" className="hover:text-chartreuse transition">Resources</Link>

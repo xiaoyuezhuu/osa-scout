@@ -1,4 +1,4 @@
-import type { Parcel, RiskReport, ClimateProjection } from "./types";
+import type { Parcel, RiskReport, ClimateProjection, Listing, ListingFacets } from "./types";
 
 async function j<T>(input: string, init?: RequestInit): Promise<T> {
   const r = await fetch(input, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
@@ -19,6 +19,17 @@ export const api = {
   patchParcel: (id: number, p: Partial<Parcel>) => j<Parcel>(`/api/parcels/${id}`, { method: "PATCH", body: JSON.stringify(p) }),
   reassess: (id: number) => j<Parcel>(`/api/parcels/${id}/assess`, { method: "POST" }),
   deleteParcel: (id: number) => j<{ deleted: number }>(`/api/parcels/${id}`, { method: "DELETE" }),
+  listings: (params: Record<string, string | number | boolean | undefined>) => {
+    const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== "" && v !== false).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&");
+    return j<Listing[]>(`/api/listings${qs ? "?" + qs : ""}`);
+  },
+  listingFacets: () => j<ListingFacets>("/api/listings/facets"),
+  listing: (id: number | string) => j<Listing>(`/api/listings/${id}`),
+  listingRisk: (id: number, full = false) => j<RiskReport>(`/api/listings/${id}/risk${full ? "?full=1" : ""}`, { method: "POST" }),
+  locateListing: (id: number, lat: number, lon: number, polygon: GeoJSON.Polygon | null) => j<Listing>(`/api/listings/${id}/locate`, { method: "POST", body: JSON.stringify({ lat, lon, polygon }) }),
+  hideListing: (id: number) => j<{ id: number }>(`/api/listings/${id}/hide`, { method: "POST" }),
+  startScrape: (only?: string[]) => j<{ started: boolean; reason?: string }>("/api/scrape", { method: "POST", body: JSON.stringify({ only: only ?? null }) }),
+  scrapeStatus: () => j<{ running: boolean; log: string[]; started: string | null; finished: string | null }>("/api/scrape/status"),
 };
 
 export const fmt = {

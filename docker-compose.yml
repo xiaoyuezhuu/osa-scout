@@ -1,0 +1,27 @@
+# One-command production rehearsal on your Mac: the same two images Railway builds, wired the same way.
+#   docker compose up --build          # then open http://localhost:3000 (OSA_WEB_PORT=3100 … if 3000 is busy) (password: see OSA_SITE_PASSWORD below)
+#   docker compose down                # keeps the data volume; add -v to wipe it
+# The api volume starts empty, so the first start downloads the ~130 MB data pack (3–8 minutes).
+services:
+  api:
+    build: ./backend
+    environment:
+      OSA_DATA_DIR: /data
+      OSA_API_KEY: local-compose-key
+      OSA_SCHEDULE: "0"            # set to "1" to run the nightly crawl + Monday feed inside the container
+      OSA_ALLOWED_ORIGINS: http://localhost:3000
+      TZ: America/Costa_Rica
+      PORT: "8000"
+    volumes:
+      - osa-data:/data
+  web:
+    build: ./frontend
+    depends_on: [api]
+    ports: ["${OSA_WEB_PORT:-3000}:3000"]   # OSA_WEB_PORT=3100 docker compose up  if the dev server holds 3000
+    environment:
+      OSA_API_URL: http://api:8000
+      OSA_API_KEY: local-compose-key
+      OSA_SITE_PASSWORD: osa-local
+      OSA_SESSION_SECRET: local-compose-secret
+volumes:
+  osa-data:

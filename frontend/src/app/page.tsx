@@ -9,7 +9,8 @@ import RiskReport from "@/components/RiskReport";
 import Imagery from "@/components/Imagery";
 import { Dot } from "@/components/Score";
 import { api, fmt } from "@/lib/api";
-import type { Parcel, RiskReport as Report } from "@/lib/types";
+import type { Listing, Parcel, RiskReport as Report } from "@/lib/types";
+import { GRADE_LABELS } from "@/lib/types";
 
 export default function MapWorkspace() {
   const [parcels, setParcels] = useState<Parcel[]>([]);
@@ -40,6 +41,10 @@ export default function MapWorkspace() {
     noticeTimer.current = setTimeout(() => setNotice(null), 3500);
   }, []);
   const [showPlaces, setShowPlaces] = useState(true);
+  const [showListings, setShowListings] = useState(true);
+  const [listingsVersion, setListingsVersion] = useState(0);
+  const [activeListing, setActiveListing] = useState<Listing | null>(null);
+  const [localityCircle, setLocalityCircle] = useState<{ lat: number; lon: number; radius_m: number } | null>(null);
   const reqId = useRef(0);
 
   const loadParcels = useCallback(() => api.parcels().then(setParcels).catch((e) => setError(String(e))), []);
@@ -113,12 +118,13 @@ export default function MapWorkspace() {
     try {
       const poly = polygonFromVertices(vertices);
       const p = await api.createParcel({
-        name: form.name || (report?.place?.locality ? `Lot near ${report.place.locality}` : `Lot ${fmt.coord(pin.lat, pin.lon)}`),
+        name: form.name || activeListing?.title || (report?.place?.locality ? `Lot near ${report.place.locality}` : `Lot ${fmt.coord(pin.lat, pin.lon)}`),
         lat: pin.lat, lon: pin.lon, polygon: poly,
-        price_usd: form.price_usd ? Number(form.price_usd) : null,
-        area_m2: form.area_m2 ? Number(form.area_m2) : (report?.polygon?.area_m2 ?? null),
-        listing_url: form.listing_url || null, notes: form.notes || null,
+        price_usd: form.price_usd ? Number(form.price_usd) : (activeListing?.price_usd ?? null),
+        area_m2: form.area_m2 ? Number(form.area_m2) : (report?.polygon?.area_m2 ?? activeListing?.area_m2 ?? null),
+        listing_url: form.listing_url || activeListing?.url || null, notes: form.notes || null,
       });
+      if ((p as Parcel & { already_saved?: boolean }).already_saved) { flash("Already in your collection."); setFocus({ lat: p.lat, lon: p.lon }); return; }
       setParcels((ps) => [p, ...ps]);
       setForm({ name: "", price_usd: "", area_m2: "", listing_url: "", notes: "" });
       setVertices([]); setPin(null); setReport(null); setProtectedHit([]);
@@ -126,6 +132,50 @@ export default function MapWorkspace() {
     } catch (e) { setError(String(e)); }
     finally { setSaving(false); }
   };
+
+  const openListing = useCallback(async (idOrListing: number | Listing) => {
+    try {
+      const l = typeof idOrListing === "number" ? await api.listing(idOrListing) : idOrListing;
+      setActiveListing(l); setError(null); setReport(null); setVertices([]); setProtectedHit([]); setLocalityCircle(null);
+      setForm({
+        name: l.title,
+        price_usd: l.price_usd != null ? String(Math.round(l.price_usd)) : "",
+        area_m2: l.area_m2 != null ? String(Math.round(l.area_m2)) : "",
+        listing_url: l.url,
+        notes: [l.place_name || l.locality ? `Listed near ${l.place_name || l.locality}.` : "", l.tenure !== "unknown" ? `Listing says ${l.tenure}.` : "", (l.description || "").replace(/\s+/g, " ").trim().slice(0, 280)].filter(Boolean).join(" "),
+      });
+      if (l.lat == null || l.lon == null) { setPin(null); flash("This listing has no location yet. Click the map or type corners, then set it."); return; }
+      const ll = { lat: l.lat, lon: l.lon };
+      setFocus({ ...ll, zoom: l.location_grade === "locality" ? 13 : 15 });
+      if (l.location_grade === "locality") { setLocalityCircle({ ...ll, radius_m: l.place_radius_m ?? 800 }); setPin(null); } else { setPin(ll); if (l.manual_polygon) setVertices(l.manual_polygon.coordinates[0].slice(0, -1) as [number, number][]); }
+      setLoading(true);
+      const id = ++reqId.current;
+      try {
+        const r = l.risk && l.risk.scale ? l.risk : await api.listingRisk(l.id);
+        if (id === reqId.current) setReport(r);
+      } catch (e) { if (id === reqId.current) setError(String(e)); }
+      finally { if (id === reqId.current) setLoading(false); }
+    } catch (e) { setError(String(e)); }
+  }, [flash]);
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("listing");
+    if (id) Promise.resolve().then(() => openListing(Number(id)));
+  }, [openListing]);
+
+  const setListingLocation = async () => {
+    if (!activeListing || !pin) return;
+    setSaving(true);
+    try {
+      const poly = polygonFromVertices(vertices);
+      const l = await api.locateListing(activeListing.id, pin.lat, pin.lon, poly);
+      setActiveListing(l); setLocalityCircle(null); setListingsVersion((v) => v + 1);
+      if (l.risk) setReport(l.risk);
+      flash("Location saved to the listing.");
+    } catch (e) { setError(String(e)); } finally { setSaving(false); }
+  };
+
+  const closeListing = () => { setActiveListing(null); setLocalityCircle(null); setPin(null); setReport(null); setVertices([]); setForm({ name: "", price_usd: "", area_m2: "", listing_url: "", notes: "" }); window.history.replaceState(null, "", "/"); };
 
   const search = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,9 +187,9 @@ export default function MapWorkspace() {
   };
 
   return (
-    <div className="flex-1 min-h-0 flex">
-      {/* left: collection */}
-      <aside className="w-72 shrink-0 border-r hairline flex flex-col min-h-0">
+    <div className="flex-1 min-h-0 flex flex-col md:flex-row">
+      {/* left: collection (desktop only; on phones the Collection page serves this) */}
+      <aside className="hidden md:flex w-72 shrink-0 border-r hairline flex-col min-h-0">
         <form onSubmit={search} className="p-4 border-b hairline">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Place or “8.53, -83.30”" className="input" />
           {hits.length > 0 && (
@@ -182,13 +232,14 @@ export default function MapWorkspace() {
       </aside>
 
       {/* centre: map */}
-      <section className="flex-1 relative min-w-0">
-        <OsaMap parcels={parcels} pin={pin} vertices={vertices} drawMode={drawMode} basemap={basemap} hillshade={hillshade} layers={layers} focus={focus} showPlaces={showPlaces} onClick={onMapClick} onParcelClick={(p) => { setFocus({ lat: p.lat, lon: p.lon }); setProtectedHit([]); probe({ lat: p.lat, lon: p.lon }); }} />
-        <div className="absolute top-4 left-4 flex items-center gap-2">
+      <section className="relative min-w-0 h-[48vh] shrink-0 md:h-auto md:flex-1">
+        <form onSubmit={search} className="md:hidden absolute top-2 left-2 right-2 z-10"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Place or “8.53, -83.30”" className="input !py-1.5 !text-[13px] panel" /></form>
+        <OsaMap parcels={parcels} pin={pin} vertices={vertices} drawMode={drawMode} basemap={basemap} hillshade={hillshade} layers={layers} focus={focus} showPlaces={showPlaces} showListings={showListings} listingsVersion={listingsVersion} localityCircle={localityCircle} onListingClick={(id) => openListing(id)} onClick={onMapClick} onParcelClick={(p) => { setFocus({ lat: p.lat, lon: p.lon }); setProtectedHit([]); probe({ lat: p.lat, lon: p.lon }); }} />
+        <div className="absolute top-14 left-2 md:top-4 md:left-4 flex flex-wrap items-center gap-2 max-w-[calc(100%-16px)] md:max-w-[calc(100%-70px)]">
           <div className="panel rounded-full p-1 flex">
-            <button className={`btn !border-0 ${!drawMode ? "btn-solid" : ""}`} onClick={() => { setDrawMode(false); }}>Point</button>
-            <button className={`btn !border-0 ${drawMode ? "btn-solid" : ""}`} onClick={() => { setDrawMode(true); setVertices([]); }}>Draw lot</button>
-            <button className={`btn !border-0 ${showCorners ? "btn-solid" : ""}`} onClick={() => setShowCorners(!showCorners)}>Type corners</button>
+            <button className={`btn !border-0 !px-3 md:!px-4 !text-[10px] md:!text-xs ${!drawMode ? "btn-solid" : ""}`} onClick={() => { setDrawMode(false); }}>Point</button>
+            <button className={`btn !border-0 !px-3 md:!px-4 !text-[10px] md:!text-xs ${drawMode ? "btn-solid" : ""}`} onClick={() => { setDrawMode(true); setVertices([]); }}>Draw lot</button>
+            <button className={`btn !border-0 !px-3 md:!px-4 !text-[10px] md:!text-xs ${showCorners ? "btn-solid" : ""}`} onClick={() => setShowCorners(!showCorners)}>Type corners</button>
           </div>
           {drawMode && (
             <>
@@ -199,11 +250,11 @@ export default function MapWorkspace() {
           )}
           {!drawMode && vertices.length >= 3 && <button className="btn panel" onClick={() => setVertices([])}>Clear outline</button>}
         </div>
-        <p className="absolute top-16 left-4 text-[11px] tracking-[0.14em] uppercase text-chartreuse">
+        <p className="hidden md:block absolute top-16 left-4 text-[11px] tracking-[0.14em] uppercase text-chartreuse">
           {drawMode ? <span className="breathe">Click each corner of the lot, then Finish</span> : <span className="text-mist">Click the map to read a point</span>}
         </p>
         {showCorners && (
-          <div className="absolute top-24 left-4 panel rounded-md p-3 w-80">
+          <div className="absolute top-28 md:top-24 left-2 md:left-4 panel rounded-md p-3 w-[calc(100%-16px)] md:w-80 z-10">
             <p className="eyebrow mb-2">Corners from the broker</p>
             <textarea className="input text-[12px]" rows={5} placeholder={"One corner per line, e.g.\n8.49278, -83.31767\n8.49475, -83.30807\n8.48984, -83.30840"} value={cornerText} onChange={(e) => setCornerText(e.target.value)} />
             <div className="mt-2 flex gap-2">
@@ -214,17 +265,41 @@ export default function MapWorkspace() {
           </div>
         )}
         {notice && <p className="absolute top-28 left-4 panel rounded-md px-4 py-2 text-[12px] text-risk-amber border-risk-amber/40">{notice}</p>}
-        <label className="absolute bottom-8 left-4 panel rounded-full px-3 py-1 text-[11px] tracking-[0.12em] uppercase text-mist flex items-center gap-2 cursor-pointer">
+        <label className="absolute top-[6.5rem] md:top-auto md:bottom-8 left-2 md:left-4 panel rounded-full px-3 py-1 text-[11px] tracking-[0.12em] uppercase text-mist flex items-center gap-2 cursor-pointer">
           <input type="checkbox" checked={showPlaces} onChange={(e) => setShowPlaces(e.target.checked)} className="accent-[#d8e27f]" /> places &amp; roads
+        </label>
+        <label className="absolute top-[6.5rem] md:top-auto md:bottom-8 left-[9.5rem] md:left-44 panel rounded-full px-3 py-1 text-[11px] tracking-[0.12em] uppercase text-mist flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" checked={showListings} onChange={(e) => setShowListings(e.target.checked)} className="accent-[#d8e27f]" /> listings
         </label>
       </section>
 
-      {/* right: reading */}
-      <aside className="w-[440px] shrink-0 border-l hairline overflow-y-auto scroll-thin">
-        {!pin && (
-          <div className="p-8">
+      {/* right: reading (below the map on phones) */}
+      <aside className="w-full md:w-[440px] shrink-0 flex-1 md:flex-none min-h-0 border-t md:border-t-0 md:border-l hairline overflow-y-auto scroll-thin">
+        {activeListing && (
+          <div className="px-6 pt-5 pb-4 border-b hairline bg-ink-2/60">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="eyebrow">Listing · {GRADE_LABELS[activeListing.location_grade]}</p>
+              <button onClick={closeListing} className="text-dust hover:text-beige text-xs">close listing</button>
+            </div>
+            <p className="font-display text-2xl leading-tight text-beige mt-1">{activeListing.title}</p>
+            <p className="text-[12.5px] text-mist mt-1">{fmt.usd(activeListing.price_usd)} · {fmt.ha(activeListing.area_m2)} · {fmt.perM2(activeListing.price_usd, activeListing.area_m2)}{activeListing.place_name ? ` · ${activeListing.place_name}` : activeListing.locality ? ` · ${activeListing.locality}` : ""}</p>
+            <div className="mt-2 flex flex-wrap gap-1">
+              {activeListing.tenure !== "unknown" && <span className={`text-[10px] tracking-[0.1em] uppercase px-1.5 py-0.5 rounded border ${activeListing.tenure === "titled" ? "border-risk-green/40 text-risk-green" : "border-risk-amber/40 text-risk-amber"}`}>{activeListing.tenure}</span>}
+              {activeListing.land_types.map((t) => <span key={t} className="text-[10px] tracking-[0.1em] uppercase px-1.5 py-0.5 rounded border border-line text-dust">{t}</span>)}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2 text-[11px] tracking-[0.12em] uppercase">
+              <a href={activeListing.url} target="_blank" rel="noreferrer" className="text-chartreuse hover:underline">Open the listing ↗</a>
+              <Link href="/listings" className="text-mist hover:text-chartreuse">All listings</Link>
+              {pin && (activeListing.location_grade !== "manual" || vertices.length >= 3) && <button onClick={setListingLocation} disabled={saving} className="text-risk-amber hover:underline">{vertices.length >= 3 ? "Set this outline as its location" : "Set this pin as its location"}</button>}
+            </div>
+            {activeListing.location_grade === "locality" && <p className="mt-2 text-[11.5px] text-dust">Placed at the village the listing names. To read the parcel itself, click where it is or type the corners from the broker, then set the location.</p>}
+            {activeListing.location_grade === "none" && <p className="mt-2 text-[11.5px] text-dust">No place could be matched from the listing. Click the map where it is, or type the corners, then set the location.</p>}
+          </div>
+        )}
+        {!pin && !activeListing && (
+          <div className="p-5 md:p-8">
             <p className="eyebrow">Reading the land</p>
-            <h1 className="font-display text-4xl font-light leading-tight mt-2 text-beige">Where the ground is <em className="text-chartreuse">steady</em>, dry, and yours to keep.</h1>
+            <h1 className="font-display text-3xl md:text-4xl font-light leading-tight mt-2 text-beige">Where the ground is <em className="text-chartreuse">steady</em>, dry, and yours to keep.</h1>
             <p className="mt-4 text-[13px] text-mist leading-relaxed">
               Click a point for elevation, slope, flood and landslide exposure, faults, soil, canopy and protected-area boundaries, each traced to its source. Draw an outline to size a lot. Save it to the collection to add the climate outlook and keep notes.
             </p>
@@ -238,11 +313,11 @@ export default function MapWorkspace() {
             <p className="mt-6 text-[11px] text-dust">Official CNE hazard mapping · Copernicus 30 m terrain · JRC GloFAS · SoilGrids · GEM faults · USGS · OpenStreetMap</p>
           </div>
         )}
-        {pin && (
+        {(pin || (activeListing && report)) && (
           <div className="p-6">
             <div className="flex items-baseline justify-between">
-              <p className="eyebrow">{report?.polygon?.corners ? `Outline · centre ${fmt.coord(pin.lat, pin.lon)}` : fmt.coord(pin.lat, pin.lon)}</p>
-              <button onClick={() => { setPin(null); setReport(null); setProtectedHit([]); }} className="text-dust hover:text-beige text-xs">close</button>
+              <p className="eyebrow">{pin ? (report?.polygon?.corners ? `Outline · centre ${fmt.coord(pin.lat, pin.lon)}` : fmt.coord(pin.lat, pin.lon)) : `Village scale · ${activeListing?.place_name ?? ""}`}</p>
+              {pin && <button onClick={() => { setPin(null); setReport(null); setProtectedHit([]); }} className="text-dust hover:text-beige text-xs">close</button>}
             </div>
             {(() => {
               const names = protectedHit.length ? protectedHit : ((report?.categories.protected?.data.inside as string[] | undefined) ?? []);
@@ -263,11 +338,13 @@ export default function MapWorkspace() {
                   <p className="mb-4 font-display text-xl text-beige">{report.polygon.area_ha} ha <span className="text-mist">· {report.polygon.perimeter_m?.toLocaleString()} m around · {report.polygon.elevation_min_m}–{report.polygon.elevation_max_m} m</span></p>
                 )}
                 <RiskReport r={report} compact />
-                <div className="mt-6 border-t hairline pt-1">
-                  <Imagery lat={pin.lat} lon={pin.lon} polygon={polygonFromVertices(vertices)} onCompare={(b) => { setBasemap(b); setFocus({ lat: pin.lat, lon: pin.lon, zoom: 16 }); }} />
-                </div>
-                <div className="mt-6 border-t hairline pt-5">
-                  <p className="eyebrow mb-3">Save to collection</p>
+                {pin && (
+                  <div className="mt-6 border-t hairline pt-1">
+                    <Imagery lat={pin.lat} lon={pin.lon} polygon={polygonFromVertices(vertices)} onCompare={(b) => { setBasemap(b); setFocus({ lat: pin.lat, lon: pin.lon, zoom: 16 }); }} />
+                  </div>
+                )}
+                {pin && <div className="mt-6 border-t hairline pt-5">
+                  <p className="eyebrow mb-3">Save to collection{activeListing ? <span className="text-dust normal-case tracking-normal"> · filled from the listing, edit anything</span> : null}</p>
                   <div className="space-y-2">
                     <input className="input" placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
                     <div className="flex gap-2">
@@ -278,7 +355,7 @@ export default function MapWorkspace() {
                     <textarea className="input" rows={3} placeholder="Notes: road, water source, title, neighbours…" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
                     <button className="btn btn-solid w-full justify-center" onClick={save} disabled={saving}>{saving ? "Saving & adding climate outlook…" : "Save parcel"}</button>
                   </div>
-                </div>
+                </div>}
               </div>
             )}
           </div>

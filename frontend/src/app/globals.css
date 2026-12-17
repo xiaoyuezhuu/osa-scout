@@ -64,7 +64,7 @@ body {
 }
 
 .btn {
-  @apply inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs tracking-[0.14em] uppercase transition;
+  @apply inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs tracking-[0.14em] uppercase transition whitespace-nowrap;
   border-color: var(--line-strong);
   color: var(--beige);
 }
@@ -136,3 +136,22 @@ body {
 .map-label-protected.map-label-minor { display: none; font-size: 13px; }
 .zoomed-in .map-label-protected.map-label-minor { display: block; }
 .hide-protected-labels .map-label-protected { display: none !important; }
+
+/* Listing hover card on the map */
+.osa-hover .maplibregl-popup-content { cursor: pointer; padding: 0; border-radius: 10px; overflow: hidden; width: 240px; background: var(--ink-2); border: 1px solid var(--line-strong); box-shadow: 0 12px 30px rgba(0,0,0,.55); }
+.osa-hover .maplibregl-popup-tip { border-top-color: var(--ink-2) !important; border-bottom-color: var(--ink-2) !important; }
+.osa-hover-img { position: relative; aspect-ratio: 4 / 3; background-size: cover; background-position: center; }
+.osa-hover-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.osa-hover-new { position: absolute; left: 8px; bottom: 8px; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; background: var(--chartreuse); color: var(--ink); padding: 2px 7px; border-radius: 999px; }
+.osa-hover-body { padding: 10px 12px 11px; }
+.osa-hover-eyebrow { font-size: 9.5px; letter-spacing: .18em; text-transform: uppercase; color: var(--mist); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.osa-hover-title { font-family: var(--font-cormorant), Georgia, serif; font-size: 17px; line-height: 1.15; color: var(--beige); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.osa-hover-meta { font-size: 12px; color: var(--beige); margin-top: 5px; }
+.osa-hover-foot { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--dust); margin-top: 6px; line-height: 1.6; }
+
+/* phones: compact map chrome */
+@media (max-width: 767px) {
+  .maplibregl-ctrl-attrib { max-width: 60vw; }
+  .maplibregl-ctrl-bottom-left { margin-bottom: 44px; }
+  .maplibregl-ctrl-scale { display: none; }
+}

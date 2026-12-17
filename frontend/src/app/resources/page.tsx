@@ -155,9 +155,9 @@ export default function Resources() {
   const t = TABS.find((x) => x.key === tab)!;
   return (
     <div className="flex-1 overflow-y-auto scroll-thin">
-      <div className="max-w-3xl mx-auto px-6 py-12">
+      <div className="max-w-3xl mx-auto px-4 md:px-6 py-8 md:py-12">
         <p className="eyebrow">Resources</p>
-        <h1 className="font-display text-5xl font-light text-beige mt-2">Provenance, law, and where the land is listed.</h1>
+        <h1 className="font-display text-3xl md:text-5xl font-light text-beige mt-2">Provenance, law, and where the land is listed.</h1>
         <div className="mt-8 flex gap-1 border-b hairline">
           {TABS.map((x) => (
             <button key={x.key} onClick={() => setTab(x.key)} className={`px-4 py-2 text-[11px] tracking-[0.18em] uppercase -mb-px border-b-2 transition ${tab === x.key ? "border-chartreuse text-chartreuse" : "border-transparent text-dust hover:text-mist"}`}>{x.label}</button>

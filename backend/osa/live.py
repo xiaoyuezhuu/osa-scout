@@ -137,7 +137,10 @@ def climate_projection(lat: float, lon: float) -> dict[str, Any] | None:
                 r = c.get(C.OPEN_METEO_CLIMATE, params={
                     "latitude": lat, "longitude": lon, "start_date": "1991-01-01", "end_date": "2050-12-31",
                     "models": ",".join(CLIMATE_MODELS), "daily": "precipitation_sum,temperature_2m_max"}, timeout=120)
-                d = r.json()["daily"]
+                j = r.json()
+                if "daily" not in j:
+                    return {"error": str(j.get("reason") or j)[:200]}
+                d = j["daily"]
                 t = d["time"]
                 models = {}
                 for m in CLIMATE_MODELS:

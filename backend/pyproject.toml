@@ -13,6 +13,7 @@ dependencies = [
   "osmium>=4.0",
   "httpx>=0.27",
   "pydantic>=2.7",
+  "python-multipart>=0.0.34",
 ]
 
 [tool.uv]

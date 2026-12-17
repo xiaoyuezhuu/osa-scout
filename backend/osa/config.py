@@ -1,8 +1,12 @@
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = ROOT / "data"
+DATA_DIR = Path(os.environ.get("OSA_DATA_DIR") or ROOT / "data")   # a mounted volume in production
 DB_PATH = DATA_DIR / "osa_scout.db"
+API_KEY = os.environ.get("OSA_API_KEY") or None                     # when set, every /api route needs X-Osa-Key
+ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("OSA_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if o.strip()]
+SCHEDULE = os.environ.get("OSA_SCHEDULE", "0") == "1"                # run the nightly crawl and weekly feed in-process
 
 # Region of interest: Osa Peninsula + Canton of Golfito + southern Osa canton
 BBOX = {"west": -83.80, "south": 8.20, "east": -82.95, "north": 8.95}

@@ -98,6 +98,12 @@ export default function RiskReport({ r, compact = false }: { r: Report; compact?
         </div>
       </div>
 
+      {r.scale && (
+        <div className={`mt-4 rounded-md border p-3 text-[12.5px] ${r.scale.grade === "locality" ? "border-risk-amber/40 bg-risk-amber/5" : "border-line"}`}>
+          <p className={`eyebrow ${r.scale.grade === "locality" ? "!text-risk-amber" : ""}`}>{r.scale.grade === "locality" ? `Village-scale reading · ${r.scale.place ?? ""}` : "Position from the listing"}</p>
+          <p className="text-mist mt-1 leading-relaxed">{r.scale.note}</p>
+        </div>
+      )}
       {r.named_zone_flags.length > 0 && (
         <div className="mt-4 rounded-md border border-risk-red/40 bg-risk-red/5 p-3 text-[12.5px]">
           <p className="eyebrow !text-risk-red mb-1">Named in CNE canton documents</p>

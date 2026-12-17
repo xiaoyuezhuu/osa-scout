@@ -19,6 +19,7 @@ export interface RiskReport {
   rainfall: { annual_mm?: Record<string, number>; mean_annual_mm?: number; max_daily_mm?: number; max_daily_date?: string; source?: string; error?: string } | null;
   cyclone_band?: Record<string, unknown> | null;
   climate?: ClimateProjection | null;
+  scale?: { grade: "parcel" | "locality"; place?: string | null; radius_m?: number | null; note: string };
   polygon?: { area_m2?: number; area_ha?: number; perimeter_m?: number; elevation_min_m?: number | null; elevation_max_m?: number | null; corners?: [number, number][]; bounds?: number[]; samples?: number; note?: string; error?: string };
 }
 
@@ -46,6 +47,17 @@ export interface Parcel {
   risk_at: string | null;
   created_at: string;
   updated_at: string;
+  rating?: Rating;
+}
+
+export interface Rating {
+  overall: number | null;
+  land: number | null;
+  value: number | null;
+  listing: number;
+  notes: { land: string; value: string; listing: string };
+  asks: string[];
+  weights: { land: number; value: number; listing: number };
 }
 
 export const CATEGORY_LABELS: Record<string, string> = {
@@ -69,3 +81,55 @@ export const ZONE_CATEGORY_LABELS: Record<string, string> = {
   golfito_landslide: "CNE Golfito landslide list",
   liquefaction: "CNE liquefaction / amplification list",
 };
+
+export type LocationGrade = "parcel" | "locality" | "manual" | "none";
+
+export interface Listing {
+  id: number;
+  source: string;
+  source_id: string;
+  url: string;
+  title: string;
+  price_usd: number | null;
+  area_m2: number | null;
+  price_per_m2: number | null;
+  lat: number | null;
+  lon: number | null;
+  location_grade: LocationGrade;
+  locality: string | null;
+  canton: string | null;
+  area: "Osa Peninsula" | "Golfito & Pavones" | "Costa Ballena" | null;
+  description: string;
+  image: string | null;
+  land_types: string[];
+  kind: "land" | "land+building" | "unknown";
+  tenure: "titled" | "concession" | "mixed" | "unknown";
+  place_name: string | null;
+  place_radius_m: number | null;
+  manual_polygon: GeoJSON.Polygon | null;
+  risk: RiskReport | null;
+  risk_at: string | null;
+  first_seen: string;
+  last_seen: string;
+  is_new: boolean;
+}
+
+export interface ListingFacets {
+  total: number;
+  by_source: Record<string, number>;
+  by_grade: Record<string, number>;
+  by_canton: Record<string, number>;
+  by_area: Record<string, number>;
+  by_kind: Record<string, number>;
+  by_tenure: Record<string, number>;
+  by_land_type: Record<string, number>;
+  last_run: { at: string; stats: { source: string; listings: number; located: number; seconds: number }[] } | null;
+  new_7d: number;
+  runs: { at: string }[];
+  sources: Record<string, string>;
+}
+
+export const LAND_TYPES = ["beachfront", "beach", "ocean view", "rainforest", "river", "mountain", "farm", "town lot"];
+export const GRADE_LABELS: Record<LocationGrade, string> = { parcel: "located by the listing", manual: "located by you", locality: "placed at the village", none: "no location" };
+
+export const AREAS = ["Osa Peninsula", "Golfito & Pavones", "Costa Ballena"] as const;
