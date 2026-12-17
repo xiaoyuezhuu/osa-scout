@@ -6,6 +6,9 @@
   python scripts/push_db.py push-osm --site … --password …     # upload the 5 OSM layers built locally, then finish the pack
   python scripts/push_db.py build-pack --site … --password …   # (re)run the data-pack builder on the server
   python scripts/push_db.py pack-status --site … --password …  # what the server has / is doing
+  python scripts/push_db.py crawl --site … --password …        # start a full listings crawl on the server now (~1 h)
+  python scripts/push_db.py crawl-status --site … --password … # progress / last result
+  python scripts/push_db.py feed --site … --password …         # build a feed edition now
 
 Only the standard library is used. The site must be deployed with OSA_SITE_PASSWORD set."""
 from __future__ import annotations
@@ -65,6 +68,30 @@ def build(opener: urllib.request.OpenerDirector, site: str) -> None:
         print("build-pack:", json.load(r), "— follow with: pack-status")
 
 
+def post_json(opener: urllib.request.OpenerDirector, url: str, payload: dict) -> dict:
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    with opener.open(req, timeout=60) as r:
+        return json.load(r)
+
+
+def crawl(opener: urllib.request.OpenerDirector, site: str) -> None:
+    print("crawl:", post_json(opener, f"{site}/api/scrape", {}), "— follow with: crawl-status")
+
+
+def crawl_status(opener: urllib.request.OpenerDirector, site: str) -> None:
+    with opener.open(f"{site}/api/scrape/status", timeout=60) as r:
+        st = json.load(r)
+    print("running:", st["running"], " started:", st["started"], " finished:", st["finished"])
+    if st.get("stats"):
+        print("stats:", json.dumps(st["stats"])[:600])
+    for line in st["log"][-25:]:
+        print("  ", line)
+
+
+def feed(opener: urllib.request.OpenerDirector, site: str) -> None:
+    print("feed:", post_json(opener, f"{site}/api/feed/run", {}))
+
+
 def pack_status(opener: urllib.request.OpenerDirector, site: str) -> None:
     with opener.open(f"{site}/api/admin/pack-status", timeout=60) as r:
         st = json.load(r)
@@ -82,7 +109,7 @@ def pull(site: str, password: str, out: pathlib.Path) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("action", choices=["push", "pull", "push-osm", "build-pack", "pack-status"])
+    ap.add_argument("action", choices=["push", "pull", "push-osm", "build-pack", "pack-status", "crawl", "crawl-status", "feed"])
     ap.add_argument("--site", required=True, help="https://… the deployed site (web service domain)")
     ap.add_argument("--password", required=True, help="OSA_SITE_PASSWORD")
     ap.add_argument("--file", default=None, help="database path (default data/osa_scout.db, or data/osa_scout.pulled.db for pull)")
@@ -96,5 +123,11 @@ if __name__ == "__main__":
         push_osm(site, a.password)
     elif a.action == "build-pack":
         build(session(site, a.password), site)
+    elif a.action == "crawl":
+        crawl(session(site, a.password), site)
+    elif a.action == "crawl-status":
+        crawl_status(session(site, a.password), site)
+    elif a.action == "feed":
+        feed(session(site, a.password), site)
     else:
         pack_status(session(site, a.password), site)

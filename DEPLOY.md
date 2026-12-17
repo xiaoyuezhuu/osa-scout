@@ -102,6 +102,16 @@ fills in anything else missing and writes the manifest. `build-pack` alone re-ru
 
 ## 5. Run things by hand (when needed)
 
+From your Mac, through the site login (no Railway CLI needed):
+
+```bash
+python scripts/push_db.py crawl        --site https://<web-domain> --password '…'   # full listings crawl now (~1 h)
+python scripts/push_db.py crawl-status --site https://<web-domain> --password '…'
+python scripts/push_db.py feed         --site https://<web-domain> --password '…'   # feed edition now
+```
+
+Or with the Railway CLI on the server:
+
 ```bash
 railway ssh --service api -- python -m osa.scrape          # full crawl now
 railway ssh --service api -- python -m osa.feed            # feed now
