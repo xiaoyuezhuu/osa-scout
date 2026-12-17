@@ -88,6 +88,12 @@ class VectorLayer:
         return [self.features[int(i)]["properties"] for i in idx]
 
 
+def reload_layers() -> None:
+    """Forget cached vector layers so files written after startup (data-pack rebuild) are picked up."""
+    layer.cache_clear()
+    sublayer.cache_clear()
+
+
 @lru_cache(maxsize=None)
 def layer(name: str) -> VectorLayer:
     return VectorLayer(C.DATA_DIR / f"{name}.geojson")

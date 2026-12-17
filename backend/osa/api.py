@@ -416,3 +416,62 @@ async def import_db(file: UploadFile = File(...)) -> dict[str, Any]:
             pth.unlink()
     shutil.move(tmp, C.DB_PATH)
     return {"imported": True, "counts": counts}
+
+
+# ---------------------------------------------------------------- admin: data pack on a server that cannot download
+from . import data_pack  # noqa: E402
+
+_pack: dict[str, Any] = {"running": False, "log": [], "error": None}
+
+
+def _pack_files() -> set[str]:
+    return set(geo.data_pack_status()["present"])
+
+
+@app.post("/api/admin/import-file")
+async def import_file(name: str, file: UploadFile = File(...)) -> dict[str, Any]:
+    """Upload one data-pack file (only the expected file names are accepted), e.g. the OSM layers
+    derived locally when the server cannot reach Geofabrik."""
+    if name not in _pack_files():
+        raise HTTPException(400, f"not a data-pack file: {name}")
+    tmp = C.DATA_DIR / f"{name}.upload"
+    with open(tmp, "wb") as f:
+        shutil.copyfileobj(file.file, f)
+    size = tmp.stat().st_size
+    if size == 0:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(400, "empty upload")
+    shutil.move(tmp, C.DATA_DIR / name)
+    return {"stored": name, "bytes": size}
+
+
+@app.post("/api/admin/build-pack")
+def build_pack(refresh: bool = False) -> dict[str, Any]:
+    """Run the data-pack builder in the background (fills in whatever is missing, writes the manifest)."""
+    if _pack["running"]:
+        return {"started": False, "running": True}
+
+    def run() -> None:
+        _pack.update(running=True, log=[], error=None)
+        orig = data_pack._log
+
+        def tee(msg: str) -> None:
+            _pack["log"].append(msg)
+            orig(msg)
+        data_pack._log = tee
+        try:
+            data_pack.main(["--refresh"] if refresh else [])
+            geo.reload_layers()
+        except Exception as e:  # noqa: BLE001
+            _pack["error"] = f"{type(e).__name__}: {e}"
+            orig(f"failed: {_pack['error']}")
+        finally:
+            data_pack._log = orig
+            _pack["running"] = False
+    threading.Thread(target=run, daemon=True, name="data-pack").start()
+    return {"started": True, "running": True}
+
+
+@app.get("/api/admin/pack-status")
+def pack_status() -> dict[str, Any]:
+    return {"running": _pack["running"], "error": _pack["error"], "log": _pack["log"][-30:], "datapack": geo.data_pack_status()}

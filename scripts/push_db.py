@@ -3,6 +3,9 @@
 
   python scripts/push_db.py push --site https://osa.example.app --password '…'      # upload data/osa_scout.db
   python scripts/push_db.py pull --site https://osa.example.app --password '…'      # download to data/osa_scout.pulled.db
+  python scripts/push_db.py push-osm --site … --password …     # upload the 5 OSM layers built locally, then finish the pack
+  python scripts/push_db.py build-pack --site … --password …   # (re)run the data-pack builder on the server
+  python scripts/push_db.py pack-status --site … --password …  # what the server has / is doing
 
 Only the standard library is used. The site must be deployed with OSA_SITE_PASSWORD set."""
 from __future__ import annotations
@@ -18,6 +21,7 @@ import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LOCAL_DB = ROOT / "data" / "osa_scout.db"
+OSM_FILES = ["osm_waterways.geojson", "osm_protected_areas.geojson", "osm_coastline.geojson", "osm_roads.geojson", "osm_places.geojson"]
 
 
 def session(site: str, password: str) -> urllib.request.OpenerDirector:
@@ -30,16 +34,43 @@ def session(site: str, password: str) -> urllib.request.OpenerDirector:
     return opener
 
 
+def upload(opener: urllib.request.OpenerDirector, url: str, path: pathlib.Path, filename: str) -> dict:
+    boundary = uuid.uuid4().hex
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n"
+            f"Content-Type: {mimetypes.guess_type(str(path))[0] or 'application/octet-stream'}\r\n\r\n").encode() + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
+    with opener.open(req, timeout=600) as r:
+        return json.load(r)
+
+
 def push(site: str, password: str, path: pathlib.Path) -> None:
     if not path.exists():
         sys.exit(f"no database at {path}")
+    print("server:", upload(session(site, password), f"{site}/api/admin/import-db", path, "osa_scout.db"))
+
+
+def push_osm(site: str, password: str) -> None:
     opener = session(site, password)
-    boundary = uuid.uuid4().hex
-    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"osa_scout.db\"\r\n"
-            f"Content-Type: {mimetypes.guess_type(str(path))[0] or 'application/octet-stream'}\r\n\r\n").encode() + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
-    req = urllib.request.Request(f"{site}/api/admin/import-db", data=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
-    with opener.open(req, timeout=600) as r:
-        print("server:", json.load(r))
+    for name in OSM_FILES:
+        path = ROOT / "data" / name
+        if not path.exists():
+            sys.exit(f"missing {path}; run  python -m osa.data_pack  in backend/ first")
+        print(name, upload(opener, f"{site}/api/admin/import-file?name={name}", path, name))
+    build(opener, site)
+
+
+def build(opener: urllib.request.OpenerDirector, site: str) -> None:
+    req = urllib.request.Request(f"{site}/api/admin/build-pack", data=b"", method="POST")
+    with opener.open(req, timeout=60) as r:
+        print("build-pack:", json.load(r), "— follow with: pack-status")
+
+
+def pack_status(opener: urllib.request.OpenerDirector, site: str) -> None:
+    with opener.open(f"{site}/api/admin/pack-status", timeout=60) as r:
+        st = json.load(r)
+    print("running:", st["running"], " error:", st["error"], " missing:", st["datapack"]["missing"] or "none", " built:", st["datapack"]["built"])
+    for line in st["log"]:
+        print("  ", line)
 
 
 def pull(site: str, password: str, out: pathlib.Path) -> None:
@@ -51,7 +82,7 @@ def pull(site: str, password: str, out: pathlib.Path) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("action", choices=["push", "pull"])
+    ap.add_argument("action", choices=["push", "pull", "push-osm", "build-pack", "pack-status"])
     ap.add_argument("--site", required=True, help="https://… the deployed site (web service domain)")
     ap.add_argument("--password", required=True, help="OSA_SITE_PASSWORD")
     ap.add_argument("--file", default=None, help="database path (default data/osa_scout.db, or data/osa_scout.pulled.db for pull)")
@@ -59,5 +90,11 @@ if __name__ == "__main__":
     site = a.site.rstrip("/")
     if a.action == "push":
         push(site, a.password, pathlib.Path(a.file) if a.file else LOCAL_DB)
-    else:
+    elif a.action == "pull":
         pull(site, a.password, pathlib.Path(a.file) if a.file else ROOT / "data" / "osa_scout.pulled.db")
+    elif a.action == "push-osm":
+        push_osm(site, a.password)
+    elif a.action == "build-pack":
+        build(session(site, a.password), site)
+    else:
+        pack_status(session(site, a.password), site)

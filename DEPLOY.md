@@ -58,6 +58,7 @@ CNE), which takes 3–8 minutes; the health check allows 15. Watch **Deployments
 | `OSA_API_KEY` | same string as on `api` |
 | `OSA_SITE_PASSWORD` | the password you will type to enter the site |
 | `OSA_SESSION_SECRET` | another random string (`openssl rand -hex 32`) |
+| `ENABLE_ALPINE_PRIVATE_NETWORKING` | `true` (the web image is Alpine; without this `api.railway.internal` fails to resolve) |
 
 Then go back to `api` and set `OSA_ALLOWED_ORIGINS` to the web domain. Redeploy both.
 
@@ -84,6 +85,20 @@ python scripts/push_db.py pull --site https://<your-web-domain> --password '<OSA
 
 No restart is needed in either direction. (The endpoints are `/api/admin/export-db` and
 `/api/admin/import-db`, behind the same password and API key as everything else.)
+
+## 4b. If the server could not download part of the data pack
+
+The `api` log shows `[data-pack] … attempt n/4 failed` and the map page says the data pack is
+incomplete. Downloads retry and resume on their own; if one source stays unreachable from Railway
+(Geofabrik, for the OSM layers), ship the files built on your Mac instead:
+
+```bash
+python scripts/push_db.py push-osm --site https://<your-web-domain> --password '<OSA_SITE_PASSWORD>'
+python scripts/push_db.py pack-status --site https://<your-web-domain> --password '<OSA_SITE_PASSWORD>'
+```
+
+`push-osm` uploads the five OSM layers (about 9 MB) and then runs the builder on the server, which
+fills in anything else missing and writes the manifest. `build-pack` alone re-runs the builder.
 
 ## 5. Run things by hand (when needed)
 

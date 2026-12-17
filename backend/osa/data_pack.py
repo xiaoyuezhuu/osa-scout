@@ -26,18 +26,38 @@ def _log(msg: str) -> None:
     print(f"[data-pack] {msg}", flush=True)
 
 
-def _download(url: str, dest: Path, label: str, timeout: float = 600) -> None:
+def _download(url: str, dest: Path, label: str, timeout: float = 600, attempts: int = 4) -> None:
+    """Download to dest with resume (HTTP Range) and retries, so a flaky route or a dropped
+    connection on a 40 MB file does not sink the whole build."""
     if dest.exists() and dest.stat().st_size > 0:
         _log(f"{label}: present ({dest.stat().st_size/1e6:.1f} MB)")
         return
     _log(f"{label}: downloading {url}")
     tmp = dest.with_suffix(dest.suffix + ".part")
-    with net.client(follow_redirects=True, timeout=timeout, headers={"User-Agent": C.USER_AGENT}) as c, \
-            c.stream("GET", url) as r:
-        r.raise_for_status()
-        with open(tmp, "wb") as f:
-            for chunk in r.iter_bytes(1 << 20):
-                f.write(chunk)
+    last: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        have = tmp.stat().st_size if tmp.exists() else 0
+        headers = {"User-Agent": C.USER_AGENT}
+        if have:
+            headers["Range"] = f"bytes={have}-"
+        try:
+            with net.client(follow_redirects=True, timeout=timeout, headers=headers) as c, c.stream("GET", url) as r:
+                if have and r.status_code == 200:      # server ignored the range: start over
+                    have = 0
+                elif have and r.status_code == 416:    # already complete
+                    break
+                else:
+                    r.raise_for_status()
+                with open(tmp, "ab" if have else "wb") as f:
+                    for chunk in r.iter_bytes(1 << 20):
+                        f.write(chunk)
+            break
+        except Exception as e:  # noqa: BLE001
+            last = e
+            _log(f"{label}: attempt {attempt}/{attempts} failed: {type(e).__name__}: {e}")
+            time.sleep(min(30, 5 * attempt))
+    else:
+        raise RuntimeError(f"{label}: giving up after {attempts} attempts: {type(last).__name__}: {last}")
     tmp.rename(dest)
     _log(f"{label}: done ({dest.stat().st_size/1e6:.1f} MB)")
 
