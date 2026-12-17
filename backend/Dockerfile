@@ -7,7 +7,6 @@ RUN pip install -r requirements.txt
 COPY osa ./osa
 COPY entrypoint.sh .
 RUN mkdir -p /data
-VOLUME ["/data"]
 EXPOSE 8000
 HEALTHCHECK --interval=60s --timeout=10s --start-period=600s CMD curl -fs http://localhost:${PORT:-8000}/api/health || exit 1
 CMD ["./entrypoint.sh"]
