@@ -11,7 +11,13 @@ async function forward(request: NextRequest, path: string[]) {
   if (ct) headers.set("content-type", ct);
   if (process.env.OSA_API_KEY) headers.set("x-osa-key", process.env.OSA_API_KEY);
   const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer();
-  const upstream = await fetch(url, { method: request.method, headers, body, cache: "no-store" });
+  let upstream: Response;
+  try {
+    upstream = await fetch(url, { method: request.method, headers, body, cache: "no-store" });
+  } catch (e) {
+    const reason = e instanceof Error ? `${e.message}${e.cause instanceof Error ? ` (${e.cause.message})` : ""}` : String(e);
+    return Response.json({ detail: `API unreachable at ${API}: ${reason}` }, { status: 502 });
+  }
   const out = new Headers();
   for (const k of ["content-type", "cache-control", "content-disposition"]) { const v = upstream.headers.get(k); if (v) out.set(k, v); }
   return new Response(upstream.body, { status: upstream.status, headers: out });

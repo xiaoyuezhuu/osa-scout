@@ -7,6 +7,8 @@ from typing import Any
 
 import httpx
 
+from . import net
+
 from . import config as C
 
 _cache: dict[str, tuple[float, Any]] = {}
@@ -23,7 +25,7 @@ def _cached(key: str, ttl: float, fn):
 
 
 def _client() -> httpx.Client:
-    return httpx.Client(timeout=40, headers={"User-Agent": C.USER_AGENT}, follow_redirects=True)
+    return net.client(timeout=40, headers={"User-Agent": C.USER_AGENT}, follow_redirects=True)
 
 
 def soilgrids(lat: float, lon: float, full: bool = False, timeout: float = 12) -> dict[str, Any] | None:
@@ -37,7 +39,7 @@ def soilgrids(lat: float, lon: float, full: bool = False, timeout: float = 12) -
 
     def fn():
         try:
-            with httpx.Client(timeout=timeout, headers={"User-Agent": C.USER_AGENT}) as c:
+            with net.client(timeout=timeout, headers={"User-Agent": C.USER_AGENT}) as c:
                 r = c.get(C.SOILGRIDS_URL, params=[
                     ("lon", lon), ("lat", lat), ("property", "clay"), ("property", "sand"), ("property", "silt"),
                     ("property", "bdod"), ("property", "soc"), ("depth", "0-5cm"), ("depth", "5-15cm"),

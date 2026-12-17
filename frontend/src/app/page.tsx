@@ -29,7 +29,7 @@ export default function MapWorkspace() {
   const [hits, setHits] = useState<{ name: string; lat: number; lon: number }[]>([]);
   const [form, setForm] = useState({ name: "", price_usd: "", area_m2: "", listing_url: "", notes: "" });
   const [saving, setSaving] = useState(false);
-  const [health, setHealth] = useState<{ ok: boolean; missing: string[] } | null>(null);
+  const [health, setHealth] = useState<{ ok: boolean; missing: string[]; reason?: string } | null>(null);
   const [protectedHit, setProtectedHit] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [cornerText, setCornerText] = useState("");
@@ -48,7 +48,7 @@ export default function MapWorkspace() {
   const reqId = useRef(0);
 
   const loadParcels = useCallback(() => api.parcels().then(setParcels).catch((e) => setError(String(e))), []);
-  useEffect(() => { loadParcels(); api.health().then((h) => setHealth({ ok: h.ok, missing: h.datapack.missing })).catch(() => setHealth({ ok: false, missing: [] })); }, [loadParcels]);
+  useEffect(() => { loadParcels(); api.health().then((h) => setHealth({ ok: h.ok, missing: h.datapack.missing })).catch((e: Error) => setHealth({ ok: false, missing: [], reason: e.message })); }, [loadParcels]);
 
   const probe = useCallback(async (ll: LatLon, polygon?: GeoJSON.Polygon | null) => {
     setPin(ll); setReport(null); setError(null); setLoading(true);
@@ -226,7 +226,7 @@ export default function MapWorkspace() {
             <span>Layers</span><span>{showLayers ? "–" : "+"}</span>
           </button>
           {showLayers && <div className="mt-3 max-h-72 overflow-y-auto scroll-thin"><LayerPanel layers={layers} setLayers={setLayers} basemap={basemap} setBasemap={setBasemap} hillshade={hillshade} setHillshade={setHillshade} /></div>}
-          {health && !health.ok && <p className="mt-2 text-[11px] text-risk-red">API offline. Start the backend.</p>}
+          {health && !health.ok && <p className="mt-2 text-[11px] text-risk-red break-words">API offline. {health.reason ?? "Start the backend."}</p>}
           {health?.ok && health.missing.length > 0 && <p className="mt-2 text-[11px] text-risk-amber">Data pack incomplete: {health.missing.length} files missing.</p>}
         </div>
       </aside>

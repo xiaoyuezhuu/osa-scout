@@ -11,6 +11,8 @@ from typing import Any, Iterable
 
 import httpx
 
+from .. import net
+
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 "
       "OsaScout/0.1 (personal land research; contact via site owner)")
 
@@ -197,7 +199,7 @@ class Client:
     def __init__(self, delay: float = 2.0, timeout: float = 40):
         self.delay = delay
         self.last: dict[str, float] = {}
-        self.http = httpx.Client(headers={"User-Agent": UA, "Accept-Language": "en,es;q=0.8"}, follow_redirects=True, timeout=timeout)
+        self.http = net.client(headers={"User-Agent": UA, "Accept-Language": "en,es;q=0.8"}, follow_redirects=True, timeout=timeout)
         self.fetched = 0
         self.errors = 0
 

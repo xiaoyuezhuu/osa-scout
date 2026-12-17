@@ -13,6 +13,8 @@ from pathlib import Path
 
 import httpx
 
+from . import net
+
 from . import config as C
 
 DATA = C.DATA_DIR
@@ -30,8 +32,8 @@ def _download(url: str, dest: Path, label: str, timeout: float = 600) -> None:
         return
     _log(f"{label}: downloading {url}")
     tmp = dest.with_suffix(dest.suffix + ".part")
-    with httpx.stream("GET", url, follow_redirects=True, timeout=timeout,
-                      headers={"User-Agent": C.USER_AGENT}) as r:
+    with net.client(follow_redirects=True, timeout=timeout, headers={"User-Agent": C.USER_AGENT}) as c, \
+            c.stream("GET", url) as r:
         r.raise_for_status()
         with open(tmp, "wb") as f:
             for chunk in r.iter_bytes(1 << 20):
@@ -179,7 +181,7 @@ def fetch_cne(refresh: bool = False) -> None:
     bbox = json.dumps({"xmin": C.BBOX["west"] - 0.3, "ymin": C.BBOX["south"] - 0.3,
                        "xmax": C.BBOX["east"] + 0.3, "ymax": C.BBOX["north"] + 0.3,
                        "spatialReference": {"wkid": 4326}})
-    with httpx.Client(timeout=180, headers={"User-Agent": C.USER_AGENT}) as client:
+    with net.client(timeout=180, headers={"User-Agent": C.USER_AGENT}) as client:
         for key, (service, layer, label) in C.CNE_LAYERS.items():
             dest = DATA / f"{key}.geojson"
             if dest.exists() and not refresh:
